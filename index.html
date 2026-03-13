@@ -1,0 +1,1046 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+<title>AeroCam — Airbus Camera Coverage</title>
+<link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@300;400;500&family=Syne:wght@700;800&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<style>
+:root{
+  --bg:#060810;--s1:#0d1117;--s2:#131820;
+  --b1:#1f2d40;--b2:#2a3d55;
+  --acc:#00c8ff;--acc2:#0070ff;--acc3:#ff6b35;--acc4:#00ff9d;
+  --txt:#e8f0ff;--txt2:#7a90a8;--txt3:#3d5268;
+  --warn:#ffc107;--danger:#ff4444;
+}
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%;overflow:hidden}
+body{background:var(--bg);color:var(--txt);font-family:'DM Mono',monospace;font-size:12px;display:flex;flex-direction:column}
+body::before{content:'';position:fixed;inset:0;background:repeating-linear-gradient(0deg,transparent,transparent 3px,rgba(0,200,255,.006) 3px,rgba(0,200,255,.006) 4px);pointer-events:none;z-index:9000}
+
+/* HEADER */
+header{height:44px;min-height:44px;display:flex;align-items:center;justify-content:space-between;padding:0 16px;border-bottom:1px solid var(--b1);background:linear-gradient(180deg,rgba(0,200,255,.05),transparent);flex-shrink:0}
+.logo{font-family:'Syne',sans-serif;font-weight:800;font-size:16px;letter-spacing:-.4px;white-space:nowrap}
+.logo em{color:var(--acc);font-style:normal}
+.badge{font-size:8px;letter-spacing:1.5px;color:var(--txt3);padding:2px 7px;border:1px solid var(--b2);border-radius:2px;white-space:nowrap}
+
+/* CONTROL BAR */
+.ctrl-bar{display:flex;align-items:center;gap:8px;padding:0 12px;border-bottom:1px solid var(--b1);background:var(--s1);overflow-x:auto;overflow-y:hidden;flex-shrink:0;height:52px;min-height:52px}
+.ctrl-bar::-webkit-scrollbar{height:2px}
+.ctrl-bar::-webkit-scrollbar-thumb{background:var(--b2)}
+
+.sel-wrap{position:relative;flex-shrink:0}
+.sel-wrap select{-webkit-appearance:none;appearance:none;background:var(--s2);border:1px solid var(--b2);color:var(--txt);font-family:'DM Mono',monospace;font-size:11px;padding:6px 28px 6px 10px;border-radius:3px;cursor:pointer;outline:none}
+.sel-wrap select:focus{border-color:var(--acc)}
+.sel-wrap::after{content:'▾';position:absolute;right:9px;top:50%;transform:translateY(-50%);color:var(--txt3);font-size:10px;pointer-events:none}
+.sel-lbl{font-size:8px;letter-spacing:1.5px;color:var(--txt3);display:block;margin-bottom:3px}
+
+.ctrl-div{width:1px;height:28px;background:var(--b1);flex-shrink:0}
+
+.sl-grp{display:flex;flex-direction:column;justify-content:center;flex-shrink:0;min-width:120px}
+.sl-row{display:flex;align-items:center;gap:7px}
+.sl-lbl{font-size:8px;color:var(--txt3);white-space:nowrap;min-width:38px}
+.sl-val{font-family:'Syne',sans-serif;font-weight:700;font-size:13px;color:var(--acc);min-width:38px;text-align:right;white-space:nowrap}
+input[type=range]{-webkit-appearance:none;height:3px;background:var(--b2);border-radius:2px;cursor:pointer;outline:none;width:80px;min-width:60px}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:12px;height:12px;border-radius:50%;background:var(--acc);box-shadow:0 0 5px rgba(0,200,255,.6);cursor:pointer}
+
+.tog{background:var(--s2);border:1px solid var(--b1);color:var(--txt3);padding:5px 10px;cursor:pointer;font-family:'DM Mono',monospace;font-size:9px;border-radius:2px;white-space:nowrap;flex-shrink:0;display:flex;flex-direction:column;align-items:center;gap:1px}
+.tog.on{border-color:var(--acc);color:var(--acc);background:rgba(0,200,255,.08)}
+.tog.on2{border-color:var(--acc4);color:var(--acc4);background:rgba(0,255,157,.07)}
+.tog span{font-size:7px;opacity:.6;letter-spacing:.5px}
+
+/* BODY */
+.body{flex:1;display:flex;flex-direction:column;overflow:hidden;min-height:0}
+.canvases{flex:1;display:grid;grid-template-columns:1fr 300px;min-height:0;overflow:hidden}
+
+/* top view */
+.tv-wrap{position:relative;overflow:hidden;background:#050a12;min-width:0;min-height:0}
+#topCanvas{display:block;width:100%;height:100%}
+.tv-hint{position:absolute;bottom:8px;left:8px;font-size:8px;color:var(--txt3);background:rgba(5,10,18,.9);padding:3px 7px;border-radius:2px;border:1px solid var(--b1);pointer-events:none}
+
+/* cam 3d view */
+.cv-wrap{border-left:1px solid var(--b1);display:flex;flex-direction:column;min-height:0;min-width:0;background:#000}
+.cv-hdr{padding:6px 12px;border-bottom:1px solid var(--b1);font-size:8px;letter-spacing:2px;color:var(--txt3);display:flex;justify-content:space-between;align-items:center;flex-shrink:0}
+.recdot{width:4px;height:4px;border-radius:50%;background:var(--danger);animation:blink 1.4s infinite}
+@keyframes blink{0%,100%{opacity:1}50%{opacity:.2}}
+#camMount{flex:1;position:relative;overflow:hidden;min-height:0}
+#camMount canvas{display:block;width:100%!important;height:100%!important}
+.scanline{position:absolute;left:0;right:0;height:2px;background:linear-gradient(90deg,transparent,rgba(0,200,255,.1),transparent);animation:scanAnim 3.5s linear infinite;pointer-events:none;z-index:10}
+@keyframes scanAnim{0%{top:-2px}100%{top:100%}}
+.cam-hud{position:absolute;bottom:0;left:0;right:0;padding:5px 10px;background:linear-gradient(0deg,rgba(0,0,8,.85),transparent);font-size:7px;color:rgba(0,200,255,.55);pointer-events:none;z-index:5;display:flex;justify-content:space-between;align-items:flex-end}
+.cam-corners{position:absolute;inset:0;pointer-events:none;z-index:6}
+.cam-corners::before,.cam-corners::after{content:'';position:absolute;width:16px;height:16px;border-color:rgba(0,200,255,.4);border-style:solid}
+.cam-corners::before{top:0;left:0;border-width:1.5px 0 0 1.5px}
+.cam-corners::after{top:0;right:0;border-width:1.5px 1.5px 0 0}
+
+/* STATS BAR */
+.stats-bar{border-top:1px solid var(--b1);background:var(--s1);display:grid;grid-template-columns:repeat(8,1fr);flex-shrink:0}
+.sc{border-right:1px solid var(--b1);padding:6px 10px}
+.sc:last-child{border-right:none}
+.sv{font-family:'Syne',sans-serif;font-weight:700;font-size:12px;line-height:1;white-space:nowrap}
+.sl{font-size:7px;color:var(--txt3);margin-top:2px;letter-spacing:.3px;white-space:nowrap}
+.cbar{height:3px;background:var(--b1);border-radius:2px;margin-top:3px;overflow:hidden;width:100%}
+.cfill{height:100%;border-radius:2px;background:linear-gradient(90deg,var(--acc2),var(--acc4));transition:width .3s}
+
+/* CALC PANEL */
+.calc-panel{border-top:1px solid var(--b1);background:var(--bg);overflow:hidden;flex-shrink:0}
+.calc-toggle{display:flex;align-items:center;justify-content:space-between;padding:5px 14px;cursor:pointer;user-select:none;border-bottom:1px solid transparent}
+.calc-toggle:hover{background:rgba(0,200,255,.03)}
+.calc-toggle .ct-lbl{font-size:8px;letter-spacing:2px;color:var(--txt3);font-family:'Syne',sans-serif;font-weight:700}
+.calc-toggle .ct-arrow{font-size:10px;color:var(--txt3);transition:transform .2s}
+.calc-toggle.open .ct-arrow{transform:rotate(180deg)}
+.calc-toggle.open{border-bottom-color:var(--b1)}
+.calc-inner{overflow-x:auto;overflow-y:hidden;display:flex;max-height:0;transition:max-height .25s ease}
+.calc-inner.open{max-height:130px}
+.calc-inner::-webkit-scrollbar{height:2px}
+.calc-inner::-webkit-scrollbar-thumb{background:var(--b2)}
+.cp-col{min-width:200px;flex-shrink:0;padding:8px 14px;border-right:1px solid var(--b1)}
+.cp-col:last-child{border-right:none}
+.cp-head{font-size:7px;letter-spacing:2px;color:var(--txt3);margin-bottom:4px;font-family:'Syne',sans-serif;font-weight:700}
+.cp-row{font-size:9px;color:var(--txt2);line-height:1.75;white-space:nowrap}
+.hi{color:var(--acc)}.hi2{color:var(--acc4)}.hi3{color:var(--acc3)}.hw{color:var(--warn)}
+
+/* legend */
+.leg{display:flex;align-items:center;gap:4px;font-size:8px;color:var(--txt2);white-space:nowrap;flex-shrink:0}
+.ld{width:9px;height:9px;border-radius:1px;flex-shrink:0}
+
+/* MOBILE */
+@media(max-width:640px){
+  .ctrl-bar{flex-wrap:wrap;height:auto;padding:8px 10px;gap:6px 10px}
+  .ctrl-div{display:none}
+  .canvases{grid-template-columns:1fr;grid-template-rows:1fr 220px}
+  .cv-wrap{border-left:none;border-top:1px solid var(--b1)}
+  .stats-bar{grid-template-columns:repeat(4,1fr)}
+  .sc:nth-child(n+5){display:none}
+  .calc-panel{display:none}
+  .badge{display:none}
+}
+@media(max-width:400px){
+  .stats-bar{grid-template-columns:repeat(2,1fr)}
+  .sc:nth-child(n+3){display:none}
+}
+</style>
+</head>
+<body>
+
+<header>
+  <div class="logo">Aero<em>Cam</em> <span style="font-size:9px;font-weight:400;color:var(--txt3);margin-left:6px;font-family:'DM Mono',monospace">COVERAGE ANALYZER</span></div>
+  <div style="display:flex;gap:8px;align-items:center">
+    <div style="display:flex;gap:8px;align-items:center">
+      <div class="leg"><div class="ld" style="background:rgba(0,180,255,.22);border:1px solid rgba(0,180,255,.5)"></div>1×</div>
+      <div class="leg"><div class="ld" style="background:rgba(0,255,80,.28);border:1px solid rgba(0,255,80,.6)"></div>2×</div>
+      <div class="leg"><div class="ld" style="background:rgba(255,200,0,.32);border:1px solid rgba(255,200,0,.7)"></div>3×</div>
+      <div class="leg"><div class="ld" style="background:rgba(255,60,60,.38);border:1px solid rgba(255,60,60,.7)"></div>4×+</div>
+    </div>
+    <div class="badge">AIRBUS FLEET</div>
+  </div>
+</header>
+
+<div class="ctrl-bar">
+  <div class="sel-wrap"><span class="sel-lbl">AIRCRAFT</span><select id="acSel"></select></div>
+  <div class="ctrl-div"></div>
+  <div class="sel-wrap"><span class="sel-lbl">CAMERA MODEL</span><select id="camSel"></select></div>
+  <div class="ctrl-div"></div>
+  <div class="sl-grp">
+    <div class="sl-row">
+      <span class="sl-lbl" id="fovLbl">HALF-∠</span>
+      <input type="range" id="fovSlider" min="10" max="80" value="75">
+      <span class="sl-val" id="fovDisp">75°</span>
+    </div>
+    <div class="sl-row" style="margin-top:3px">
+      <span class="sl-lbl">OVERLAP</span>
+      <input type="range" id="overlapSlider" min="0" max="40" value="10">
+      <span class="sl-val" style="color:var(--txt2);font-size:11px" id="overlapDisp">10%</span>
+    </div>
+  </div>
+  <div class="ctrl-div"></div>
+  <button class="tog on2" id="heatBtn" onclick="tog('heat')"><span>HEATMAP</span>ON</button>
+  <button class="tog on"  id="outlineBtn" onclick="tog('outline')"><span>OUTLINES</span>ON</button>
+  <button class="tog on"  id="seatsBtn" onclick="tog('seats')"><span>SEATS</span>ON</button>
+  <button class="tog on"  id="distBtn" onclick="tog('dist')"><span>PEOPLE</span>ON</button>
+  <div class="ctrl-div"></div>
+  <span style="font-size:9px;color:var(--acc2);white-space:nowrap" id="selLbl">tap cam →</span>
+</div>
+
+<div class="body">
+  <div class="canvases">
+    <div class="tv-wrap">
+      <canvas id="topCanvas"></canvas>
+      <div class="tv-hint">Tap a camera to preview • dashed=geo radius • solid=useful radius</div>
+    </div>
+    <div class="cv-wrap">
+      <div class="cv-hdr">
+        <span id="cvCamName">3D CABIN VIEW</span>
+        <div style="display:flex;gap:6px;align-items:center">
+          <span id="cvFovInfo" style="font-size:7px;color:var(--txt3)"></span>
+          <div class="recdot"></div>
+        </div>
+      </div>
+      <div id="camMount">
+        <div class="scanline"></div>
+        <div class="cam-corners"></div>
+        <div class="cam-hud">
+          <span id="hudLeft"></span>
+          <span id="hudRight"></span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="stats-bar">
+    <div class="sc"><div class="sv" style="color:var(--acc)" id="st-cams">—</div><div class="sl">CAMERAS</div></div>
+    <div class="sc"><div class="sv" style="color:var(--acc3)" id="st-grid">—</div><div class="sl">GRID L×W</div></div>
+    <div class="sc"><div class="sv" id="st-r">—</div><div class="sl" id="st-rlbl">RADIUS</div><div class="cbar"><div class="cfill" id="covBar" style="width:0%"></div></div></div>
+    <div class="sc"><div class="sv" style="color:var(--warn)" id="st-area">—</div><div class="sl">AREA/CAM</div></div>
+    <div class="sc"><div class="sv" id="inf-l">—</div><div class="sl">CABIN L</div></div>
+    <div class="sc"><div class="sv" id="inf-w">—</div><div class="sl">CABIN W</div></div>
+    <div class="sc"><div class="sv" id="inf-h">—</div><div class="sl">MNT H</div></div>
+    <div class="sc"><div class="sv" id="inf-s">—</div><div class="sl">SEATS</div></div>
+  </div>
+
+  <div class="calc-panel">
+    <div class="calc-toggle" id="calcToggle" onclick="toggleCalc()">
+      <span class="ct-lbl">CALCULATION BREAKDOWN</span>
+      <span class="ct-arrow">▾</span>
+    </div>
+    <div class="calc-inner" id="calcInner"></div>
+  </div>
+</div>
+
+<script>
+// ─────────────────────────────────────────────────────────────
+// ELEMENT REFS
+// ─────────────────────────────────────────────────────────────
+const fovSlider     = document.getElementById('fovSlider');
+const overlapSlider = document.getElementById('overlapSlider');
+
+// ─────────────────────────────────────────────────────────────
+// DATA
+// ─────────────────────────────────────────────────────────────
+const AC = {
+  A318:       {name:'A318',      L:21.5,W:3.53,mH:2.20,aW:.50,cfg:'3-3',   seats:107,type:'Narrow-body'},
+  A319:       {name:'A319',      L:26.2,W:3.53,mH:2.20,aW:.50,cfg:'3-3',   seats:124,type:'Narrow-body'},
+  A320:       {name:'A320',      L:27.5,W:3.53,mH:2.20,aW:.50,cfg:'3-3',   seats:150,type:'Narrow-body'},
+  A321:       {name:'A321',      L:34.4,W:3.53,mH:2.20,aW:.50,cfg:'3-3',   seats:180,type:'Narrow-body'},
+  'A330-200': {name:'A330-200',  L:45.0,W:5.28,mH:2.40,aW:.50,cfg:'2-4-2', seats:253,type:'Wide-body'},
+  'A330-300': {name:'A330-300',  L:55.0,W:5.28,mH:2.40,aW:.50,cfg:'2-4-2', seats:277,type:'Wide-body'},
+  'A350-900': {name:'A350-900',  L:51.4,W:5.61,mH:2.34,aW:.52,cfg:'3-3-3', seats:315,type:'Wide-body'},
+  'A380-800': {name:'A380-800',  L:49.9,W:6.08,mH:2.40,aW:.52,cfg:'3-4-3', seats:555,type:'Double-deck'},
+};
+
+const CAMS = {
+  AXIS_P3245:    {name:'AXIS P3245-V',         type:'rect',    tag:'DOME',    maxFov:104,minFov:38, k1:-.18,ar:16/9,sensorPx:1920,practHalf:52, notes:'Fixed varifocal dome'},
+  Hanwha_XNV:    {name:'Hanwha XNV-8080R',     type:'rect',    tag:'DOME',    maxFov:112,minFov:32, k1:-.22,ar:16/9,sensorPx:2560,practHalf:56, notes:'Vandal-resistant dome'},
+  Hikvision_PTZ: {name:'Hikvision DS-2DE4425', type:'rect',    tag:'PTZ',     maxFov:120,minFov:15, k1:-.25,ar:16/9,sensorPx:2560,practHalf:60, notes:'25× optical zoom PTZ'},
+  Bosch_FLX:     {name:'Bosch FLEXIDOME 5100', type:'rect',    tag:'AUTO',    maxFov:98, minFov:28, k1:-.15,ar:16/9,sensorPx:1920,practHalf:49, notes:'Motorised auto-dome'},
+  Hanwha_XNF:    {name:'Hanwha XNF-9010RV',    type:'fisheye', tag:'FISHEYE', fullFov:187,practHalf:75,k1:-.70,sensorPx:3008, notes:'12MP 1.08mm stereo · 187° FOV'},
+  AXIS_M4327:    {name:'AXIS M4327-P',          type:'fisheye', tag:'FISHEYE', fullFov:192,practHalf:77,k1:-.65,sensorPx:2048, notes:'6MP stereo · 192° hemispheric'},
+  VIVOTEK_FE:    {name:'VIVOTEK FE8174V',       type:'fisheye', tag:'FISHEYE', fullFov:185,practHalf:72,k1:-.60,sensorPx:2560, notes:'5MP · ceiling 360° / wall 180°'},
+  Dahua_EB:      {name:'Dahua IPC-EB5400',      type:'fisheye', tag:'FISHEYE', fullFov:180,practHalf:68,k1:-.55,sensorPx:2688, notes:'4MP 1.4mm fisheye panoramic'},
+  Avalonix_360:  {name:'Avalonix 360° 5MP',     type:'fisheye', tag:'FISHEYE', fullFov:360,practHalf:80,k1:-.75,sensorPx:2592, notes:'5MP full-hemisphere · 1.4mm lens'},
+};
+
+// ─────────────────────────────────────────────────────────────
+// STATE
+// ─────────────────────────────────────────────────────────────
+let selAC = 'A320', selCam = 'Hanwha_XNF', selCamIdx = null;
+let opts = {heat:true, outline:true, seats:true, dist:true};
+let camPositions = [];
+let calcOpen = false;
+let _cache = null;
+let _lastBuiltAC = null;
+let _seatData = [];  // { xM, zM, trayDown, hasHuman }
+
+// Three.js handle
+let THR = null;  // { renderer, scene, camera, cabinGroup }
+
+// ─────────────────────────────────────────────────────────────
+// PHYSICS
+// ─────────────────────────────────────────────────────────────
+function rad(d){ return d * Math.PI / 180 }
+function fovV(fovH, ar){ return 2 * Math.atan(Math.tan(rad(fovH)/2) / ar) * 180/Math.PI }
+
+const D_DETECT = 100;
+
+function usefulRadius(mH, halfDeg, sensorPx){
+  const tmax = rad(halfDeg);
+  const Dn = sensorPx / (2 * tmax * mH);
+  if(Dn < D_DETECT) return {r_useful:mH*Math.tan(tmax), r_geo:mH*Math.tan(tmax), D_nadir:Dn, theta_u:halfDeg};
+  const cu = Math.sqrt(D_DETECT / Dn);
+  const tu = Math.min(halfDeg, Math.acos(Math.min(1, cu)) * 180/Math.PI);
+  return {r_useful:mH*Math.tan(rad(tu)), r_geo:mH*Math.tan(tmax), D_nadir:Dn, theta_u:tu};
+}
+
+function compute(){
+  const ac = AC[selAC], cam = CAMS[selCam];
+  const overlap = Math.max(0, Math.min(.4, parseFloat(overlapSlider.value)/100));
+  const fovParam = parseFloat(fovSlider.value);
+  const isFish = cam.type === 'fisheye';
+  let covW, covL, covR, covR_geo, D_nadir, theta_u;
+
+  if(isFish){
+    const hd = Math.max(1, Math.min(cam.practHalf, fovParam));
+    const ur = usefulRadius(ac.mH, hd, cam.sensorPx);
+    covR = Math.max(.01, ur.r_useful); covR_geo = Math.max(.01, ur.r_geo);
+    D_nadir = ur.D_nadir; theta_u = ur.theta_u;
+    covW = covL = 2 * covR;
+  } else {
+    const hd = Math.max(1, Math.min(cam.practHalf, fovParam));
+    const ur = usefulRadius(ac.mH, hd, cam.sensorPx);
+    const fvd = fovV(fovParam, cam.ar);
+    covW = Math.max(.01, 2*ac.mH*Math.tan(rad(Math.max(0, fovParam/2))));
+    covL = Math.max(.01, 2*ac.mH*Math.tan(rad(Math.max(0, fvd/2))));
+    covR = Math.max(.01, ur.r_useful); covR_geo = Math.max(.01, ur.r_geo);
+    D_nadir = ur.D_nadir; theta_u = ur.theta_u;
+  }
+
+  const es = Math.max(.01, 2*covR*(1-overlap));
+  const el = Math.max(.01, covL*(1-overlap));
+  const ew = Math.max(.01, covW*(1-overlap));
+  const nL = Math.max(1, Math.ceil(ac.L / (isFish?es:el)));
+  const nW = Math.max(1, Math.ceil(ac.W / (isFish?es:ew)));
+  const nTotal = nL * nW;
+  const areaCam = isFish ? Math.PI*covR*covR : covW*covL;
+  const areaCabin = ac.L * ac.W;
+  const rawArea = Math.min(areaCabin*1.5, areaCam*nTotal);
+  const pctCovered = Math.min(100, rawArea/areaCabin*100);
+  const overlapArea = Math.max(0, rawArea-areaCabin);
+  const overlapPct = rawArea>0 ? overlapArea/rawArea*100 : 0;
+  const efficiencyRatio = covR_geo>0 ? covR/covR_geo*100 : 100;
+  return {ac,cam,fovParam,overlap,isFish,covW,covL,covR,covR_geo,D_nadir,theta_u,nL,nW,nTotal,areaCam,areaCabin,pctCovered,overlapArea,overlapPct,efficiencyRatio};
+}
+
+function getC(){ if(!_cache) _cache=compute(); return _cache; }
+
+// ─────────────────────────────────────────────────────────────
+// SEAT LAYOUT (shared between 2D top view and 3D scene)
+// ─────────────────────────────────────────────────────────────
+function computeSeatLayout(ac){
+  _seatData = [];
+  const cols = ac.cfg.split('-').map(Number);
+  const sw = 0.45, sp = 0.81;
+  const tsw = cols.reduce((a,b)=>a+b,0)*sw;
+  const taw = (cols.length-1)*ac.aW;
+  let xS = (ac.W - tsw - taw)/2;
+  const nR = Math.floor(ac.L/sp);
+  for(let row=0; row<nR; row++){
+    let xM = xS;
+    const zM = row*sp + sp*.20;
+    cols.forEach((g,gi)=>{
+      for(let s=0; s<g; s++){
+        _seatData.push({xM: xM+sw/2, zM, trayDown: Math.random()<.28, hasHuman: Math.random()<.16});
+        xM+=sw;
+      }
+      if(gi<cols.length-1) xM+=ac.aW;
+    });
+  }
+  _lastBuiltAC = selAC;
+}
+
+// ─────────────────────────────────────────────────────────────
+// THREE.JS — INIT
+// ─────────────────────────────────────────────────────────────
+function initThree(){
+  const mount = document.getElementById('camMount');
+  const renderer = new THREE.WebGLRenderer({antialias:true});
+  renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+  renderer.setClearColor(0x000810, 1);
+  renderer.shadowMap.enabled = false;
+  mount.insertBefore(renderer.domElement, mount.firstChild);
+
+  const scene = new THREE.Scene();
+  scene.fog = new THREE.Fog(0x000810, 6, 28);
+
+  const camera = new THREE.PerspectiveCamera(80, 1, .05, 60);
+
+  // Ambient
+  scene.add(new THREE.AmbientLight(0x3a5070, 0.9));
+
+  // Overhead strip lights — will be repositioned per cabin
+  for(let i=0; i<8; i++){
+    const pt = new THREE.PointLight(0x88aabb, 0.7, 6);
+    pt.userData.isOvhd = true;
+    scene.add(pt);
+  }
+
+  THR = {renderer, scene, camera, cabinGroup: null};
+  resizeThree();
+}
+
+function resizeThree(){
+  if(!THR) return;
+  const mount = document.getElementById('camMount');
+  const w = Math.max(1, mount.clientWidth);
+  const h = Math.max(1, mount.clientHeight);
+  THR.renderer.setSize(w, h);
+  THR.camera.aspect = w/h;
+  THR.camera.updateProjectionMatrix();
+}
+
+function disposeObj(obj){
+  obj.traverse(o=>{
+    if(o.geometry) o.geometry.dispose();
+    if(o.material){
+      const ms = Array.isArray(o.material) ? o.material : [o.material];
+      ms.forEach(m=>{ if(m.map) m.map.dispose(); m.dispose(); });
+    }
+  });
+}
+
+// ─────────────────────────────────────────────────────────────
+// THREE.JS — GEOMETRY FACTORIES
+// ─────────────────────────────────────────────────────────────
+const _SC = [0x142e58, 0x183560, 0x0f2244, 0x1a3a6c, 0x1c3870]; // seat colours
+const _CC = [0xcc2222,0x2244cc,0x228844,0xdddddd,0x884422,0x558899,0xffaa11,0x7733aa];
+const _SK = [0xf5c9a0,0xe8a87c,0xd4845a,0xb05828,0xfde0c8,0xa0704a];
+const _HR = [0x0a0500,0x1e0e00,0x7a5912,0x111111,0x2d1800];
+const _PT = [0x0d1a30,0x22223a,0x241508,0x1a2814];
+
+function rp(a){ return a[Math.floor(Math.random()*a.length)]; }
+
+function mkMat(col){ return new THREE.MeshLambertMaterial({color:col}); }
+
+function createSeat3D(trayDown){
+  const g = new THREE.Group();
+  const sm = mkMat(rp(_SC));
+  const dm = mkMat(0x0a1525);
+  const tm = mkMat(0xb8c8d4);
+
+  // Cushion
+  const cu = new THREE.Mesh(new THREE.BoxGeometry(.40,.07,.40), sm);
+  cu.position.set(0,.44,0); g.add(cu);
+
+  // Seat back (toward +Z = back of plane)
+  const bk = new THREE.Mesh(new THREE.BoxGeometry(.40,.52,.055), sm);
+  bk.position.set(0,.73,.195); g.add(bk);
+
+  // Headrest bump
+  const hr = new THREE.Mesh(new THREE.BoxGeometry(.36,.12,.07), sm);
+  hr.position.set(0,1.0,.165); g.add(hr);
+
+  // Armrests
+  [-0.215, 0.215].forEach(x=>{
+    const ar = new THREE.Mesh(new THREE.BoxGeometry(.045,.044,.36), dm);
+    ar.position.set(x,.535,.02); g.add(ar);
+    const ps = new THREE.Mesh(new THREE.BoxGeometry(.04,.14,.04), dm);
+    ps.position.set(x,.46,.185); g.add(ps);
+  });
+
+  // Legs
+  [-0.14,0.14].forEach(x=>{
+    [[x,.20,-.175],[x,.20,.18]].forEach(([px,py,pz])=>{
+      const lg = new THREE.Mesh(new THREE.BoxGeometry(.035,.38,.035), dm);
+      lg.position.set(px,py,pz); g.add(lg);
+    });
+  });
+
+  // Tray table
+  const tr = new THREE.Mesh(new THREE.BoxGeometry(.32,.016,.26), tm);
+  if(trayDown){
+    // Folded down — horizontal, forward of seat (toward -Z = front of plane)
+    tr.position.set(0,.50,-.115);
+    // Tray arm hinge
+    const arm = new THREE.Mesh(new THREE.BoxGeometry(.02,.018,.20), dm);
+    arm.position.set(0,.50,.025); g.add(arm);
+  } else {
+    // Stowed — vertical against seat back
+    tr.rotation.x = Math.PI/2;
+    tr.position.set(0,.73,.13);
+  }
+  g.add(tr);
+
+  return g;
+}
+
+function createHuman3D(){
+  const g = new THREE.Group();
+  const cm = mkMat(rp(_CC));
+  const sk = mkMat(rp(_SK));
+  const hm = mkMat(rp(_HR));
+  const pm = mkMat(rp(_PT));
+  const bm = mkMat(0x111111);
+
+  // Shoes
+  [-0.08,0.08].forEach(x=>{
+    const sh = new THREE.Mesh(new THREE.BoxGeometry(.09,.05,.17), bm);
+    sh.position.set(x,.025,.02); g.add(sh);
+  });
+
+  // Legs
+  [-0.08,0.08].forEach(x=>{
+    const lg = new THREE.Mesh(new THREE.CylinderGeometry(.053,.048,.44,8), pm);
+    lg.position.set(x,.26,0); g.add(lg);
+  });
+
+  // Torso
+  const to = new THREE.Mesh(new THREE.BoxGeometry(.26,.36,.14), cm);
+  to.position.set(0,.65,0); g.add(to);
+
+  // Neck
+  const nk = new THREE.Mesh(new THREE.CylinderGeometry(.04,.05,.08,7), sk);
+  nk.position.set(0,.86,0); g.add(nk);
+
+  // Head
+  const hd = new THREE.Mesh(new THREE.SphereGeometry(.11,10,8), sk);
+  hd.position.set(0,.99,0); g.add(hd);
+
+  // Hair (top hemisphere only)
+  const hair = new THREE.Mesh(new THREE.SphereGeometry(.115,10,6,0,Math.PI*2,0,Math.PI*.55), hm);
+  hair.position.set(0,.99,0); g.add(hair);
+
+  // Upper arms
+  const aAngle = .22 + Math.random()*.28;
+  [-1,1].forEach(side=>{
+    const ua = new THREE.Mesh(new THREE.CylinderGeometry(.038,.034,.28,7), cm);
+    ua.rotation.z = side*aAngle;
+    ua.position.set(side*.20,.675,0); g.add(ua);
+    // Forearm
+    const fa = new THREE.Mesh(new THREE.CylinderGeometry(.032,.028,.24,7), sk);
+    fa.rotation.z = side*(aAngle+.22+Math.random()*.2);
+    fa.position.set(side*.28,.55,0); g.add(fa);
+  });
+
+  return g;
+}
+
+// ─────────────────────────────────────────────────────────────
+// THREE.JS — BUILD CABIN SCENE
+// ─────────────────────────────────────────────────────────────
+function buildCabinScene(){
+  if(!THR) return;
+  const {scene} = THR;
+  const ac = AC[selAC];
+
+  // Remove old cabin
+  if(THR.cabinGroup){ disposeObj(THR.cabinGroup); scene.remove(THR.cabinGroup); }
+
+  computeSeatLayout(ac);
+
+  const grp = new THREE.Group();
+
+  // ── Floor ──
+  const fc = document.createElement('canvas');
+  fc.width = fc.height = 512;
+  const fx = fc.getContext('2d');
+  fx.fillStyle='#020b16'; fx.fillRect(0,0,512,512);
+  fx.strokeStyle='rgba(0,55,110,.28)'; fx.lineWidth=1;
+  for(let i=0;i<=24;i++){
+    const p=i*(512/24);
+    fx.beginPath(); fx.moveTo(p,0); fx.lineTo(p,512); fx.stroke();
+    fx.beginPath(); fx.moveTo(0,p); fx.lineTo(512,p); fx.stroke();
+  }
+  const ft = new THREE.CanvasTexture(fc);
+  ft.wrapS = ft.wrapT = THREE.RepeatWrapping;
+  ft.repeat.set(ac.W/1.5, ac.L/1.5);
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(ac.W,ac.L), new THREE.MeshLambertMaterial({map:ft}));
+  floor.rotation.x = -Math.PI/2;
+  floor.position.set(ac.W/2, 0, ac.L/2);
+  grp.add(floor);
+
+  // ── Aisle carpet ──
+  const cols = ac.cfg.split('-').map(Number);
+  const sw = 0.45;
+  const tsw = cols.reduce((a,b)=>a+b,0)*sw;
+  const taw = (cols.length-1)*ac.aW;
+  let xS = (ac.W-tsw-taw)/2;
+  const aisleXs = [];
+  let axM = xS + cols[0]*sw;
+  for(let gi=0; gi<cols.length-1; gi++){
+    const ax = axM + ac.aW/2;
+    aisleXs.push(ax);
+    const aisle = new THREE.Mesh(
+      new THREE.PlaneGeometry(ac.aW*.9, ac.L),
+      new THREE.MeshLambertMaterial({color:0x060f1c})
+    );
+    aisle.rotation.x = -Math.PI/2;
+    aisle.position.set(ax, .002, ac.L/2);
+    grp.add(aisle);
+    if(gi<cols.length-2) axM += cols[gi+1]*sw + ac.aW;
+  }
+
+  // ── Walls ──
+  const wm = new THREE.MeshLambertMaterial({color:0x0a1e30, side:THREE.BackSide});
+  const wallH = ac.mH + .4;
+  [[0,ac.L/2,Math.PI/2],[ac.W,ac.L/2,-Math.PI/2]].forEach(([x,z,ry])=>{
+    const w = new THREE.Mesh(new THREE.PlaneGeometry(ac.L,wallH), wm);
+    w.rotation.y = ry; w.position.set(x, wallH/2, z); grp.add(w);
+  });
+
+  // ── Ceiling ──
+  const cm2 = new THREE.MeshLambertMaterial({color:0x0c1e32, side:THREE.BackSide});
+  const ceil = new THREE.Mesh(new THREE.PlaneGeometry(ac.W,ac.L), cm2);
+  ceil.rotation.x = Math.PI/2;
+  ceil.position.set(ac.W/2, ac.mH, ac.L/2);
+  grp.add(ceil);
+
+  // ── Ceiling strip lights (emissive) ──
+  const stripMat = new THREE.MeshBasicMaterial({color:0x99ccdd});
+  for(let z=0.8; z<ac.L; z+=1.6){
+    const strip = new THREE.Mesh(new THREE.BoxGeometry(ac.W*.55,.025,.06), stripMat);
+    strip.position.set(ac.W/2, ac.mH-.03, z);
+    grp.add(strip);
+  }
+
+  // Reposition overhead point lights
+  const ovhds = scene.children.filter(c=>c.userData.isOvhd);
+  ovhds.forEach((lt,i)=>{
+    const frac = (i+.5)/ovhds.length;
+    lt.position.set(ac.W/2, ac.mH-.12, frac*ac.L);
+  });
+
+  // ── Seats + people ──
+  if(opts.seats){
+    _seatData.forEach(({xM,zM,trayDown,hasHuman})=>{
+      const seat = createSeat3D(trayDown);
+      seat.position.set(xM, 0, zM);
+      grp.add(seat);
+
+      if(hasHuman && opts.dist){
+        const human = createHuman3D();
+        // Standing in/near their seat, slightly forward (toward -Z = front of plane)
+        human.position.set(xM + (Math.random()-.5)*.08, 0, zM-.14 + (Math.random()-.5)*.1);
+        grp.add(human);
+      }
+    });
+  }
+
+  // ── Aisle standing passengers ──
+  if(opts.dist && aisleXs.length>0){
+    const n = Math.max(1, Math.floor(ac.L/3.5));
+    for(let i=0; i<n; i++){
+      const human = createHuman3D();
+      const ax = rp(aisleXs);
+      human.position.set(ax+(Math.random()-.5)*.14, 0, Math.random()*ac.L);
+      grp.add(human);
+    }
+  }
+
+  scene.add(grp);
+  THR.cabinGroup = grp;
+  _lastBuiltAC = selAC + '_' + opts.seats + '_' + opts.dist;
+}
+
+// ─────────────────────────────────────────────────────────────
+// THREE.JS — RENDER CAM VIEW
+// ─────────────────────────────────────────────────────────────
+function renderCamView(){
+  if(!THR) return;
+  const d = getC();
+  const {ac,cam,isFish,fovParam} = d;
+  const {renderer,scene,camera} = THR;
+
+  let cx = ac.W/2, cz = ac.L/2;
+  if(selCamIdx!==null && camPositions[selCamIdx]){
+    cx = camPositions[selCamIdx].xM;
+    cz = camPositions[selCamIdx].yM; // 2D yM = 3D Z
+  }
+
+  camera.position.set(cx, ac.mH, cz);
+  camera.lookAt(cx, 0, cz);
+  camera.up.set(0, 0, -1); // "up" = toward front of plane (−Z)
+
+  // FOV: fisheye → very wide angle to simulate circular coverage
+  const rawFovH = isFish ? Math.min(148, fovParam*1.85) : fovParam;
+  const fovVd   = isFish ? rawFovH : fovV(rawFovH, cam.ar);
+  camera.fov = Math.max(10, Math.min(155, fovVd));
+  camera.updateProjectionMatrix();
+
+  // Update HUD
+  const hl = isFish
+    ? `${cam.fullFov}° FISHEYE · r=${d.covR.toFixed(2)}m · H=${ac.mH}m`
+    : `HFOV:${fovParam}° · VFOV:${fovV(fovParam,cam.ar).toFixed(1)}° · H=${ac.mH}m`;
+  document.getElementById('hudLeft').textContent  = hl;
+  document.getElementById('hudRight').textContent = cam.name;
+  document.getElementById('cvFovInfo').textContent = `${d.nTotal} cams · ${isFish?'FISHEYE':'RECT'}`;
+
+  renderer.render(scene, camera);
+}
+
+// ─────────────────────────────────────────────────────────────
+// DROPDOWNS + SLIDER INIT
+// ─────────────────────────────────────────────────────────────
+function buildDropdowns(){
+  const ae = document.getElementById('acSel');
+  ae.innerHTML='';
+  Object.entries(AC).forEach(([k,v])=>{
+    const o=document.createElement('option');
+    o.value=k; o.textContent=`${v.name}  (${v.type})`; if(k===selAC) o.selected=true;
+    ae.appendChild(o);
+  });
+  ae.onchange=()=>{ selAC=ae.value; selCamIdx=null; refresh(); };
+
+  const ce = document.getElementById('camSel');
+  ce.innerHTML='';
+  Object.entries(CAMS).forEach(([k,v])=>{
+    const o=document.createElement('option');
+    o.value=k; o.textContent=(v.type==='fisheye'?'[FISHEYE] ':'['+v.tag+']  ')+v.name;
+    if(k===selCam) o.selected=true;
+    ce.appendChild(o);
+  });
+  ce.onchange=()=>{ selCam=ce.value; selCamIdx=null; initSlider(); refresh(); };
+}
+
+function initSlider(){
+  const c=CAMS[selCam];
+  if(c.type==='rect'){
+    fovSlider.min=c.minFov; fovSlider.max=c.maxFov;
+    fovSlider.value=Math.min(c.maxFov, Math.max(c.minFov, parseFloat(fovSlider.value)));
+    document.getElementById('fovLbl').textContent='H-FOV';
+  } else {
+    fovSlider.min=10; fovSlider.max=c.practHalf;
+    fovSlider.value=c.practHalf;
+    document.getElementById('fovLbl').textContent='HALF-∠';
+  }
+}
+
+// ─────────────────────────────────────────────────────────────
+// TOGGLE BUTTONS
+// ─────────────────────────────────────────────────────────────
+function tog(k){
+  opts[k]=!opts[k];
+  const m={heat:'heatBtn',outline:'outlineBtn',seats:'seatsBtn',dist:'distBtn'};
+  const b=document.getElementById(m[k]); const on=opts[k];
+  const lbl=b.getAttribute('data-lbl')||k;
+  b.innerHTML=`<span>${lbl}</span>${on?'ON':'OFF'}`;
+  b.className='tog'+(on?(k==='heat'?' on2':' on'):'');
+  // Force scene rebuild when seats/people visibility changes
+  if(k==='seats'||k==='dist') _lastBuiltAC=null;
+  drawAll();
+}
+document.querySelectorAll('.tog').forEach(b=>{
+  const txt=b.textContent.trim().replace(/ON|OFF/,'').trim();
+  if(txt) b.setAttribute('data-lbl',txt);
+});
+
+function toggleCalc(){
+  calcOpen=!calcOpen;
+  document.getElementById('calcToggle').className='calc-toggle'+(calcOpen?' open':'');
+  document.getElementById('calcInner').className='calc-inner'+(calcOpen?' open':'');
+}
+
+// ─────────────────────────────────────────────────────────────
+// TOP VIEW CANVAS
+// ─────────────────────────────────────────────────────────────
+const topC=document.getElementById('topCanvas'), topX=topC.getContext('2d');
+
+function resize(){
+  const dpr=devicePixelRatio||1;
+  const tw=topC.parentElement;
+  const twW=Math.max(1,tw.clientWidth), twH=Math.max(1,tw.clientHeight);
+  topC.width=twW*dpr; topC.height=twH*dpr;
+  topC.style.width=twW+'px'; topC.style.height=twH+'px';
+  resizeThree();
+  drawAll();
+}
+
+function cabinTx(){
+  const d=getC(), W=topC.width, H=topC.height, dpr=devicePixelRatio||1;
+  const pad=36*dpr;
+  const scale=Math.min(Math.max(1,W-pad*2)/d.ac.W, Math.max(1,H-pad*2)/d.ac.L)*.84;
+  const cabW=d.ac.W*scale, cabH=d.ac.L*scale;
+  return {scale, ox:(W-cabW)/2, oy:(H-cabH)/2, cabW, cabH, W, H, dpr};
+}
+
+function drawTopView(){
+  const d=getC();
+  const {ac,isFish,covW,covL,covR,covR_geo,nL,nW,nTotal,overlap}=d;
+  const C=topX;
+  const {scale,ox,oy,cabW,cabH,W,H,dpr}=cabinTx();
+
+  C.clearRect(0,0,W,H);
+  C.fillStyle='#050a12'; C.fillRect(0,0,W,H);
+
+  // Dot grid
+  const gs=16*dpr;
+  C.fillStyle='rgba(18,38,58,.7)';
+  for(let x=gs;x<W;x+=gs) for(let y=gs;y<H;y+=gs){
+    C.beginPath(); C.arc(x,y,.6*dpr,0,Math.PI*2); C.fill();
+  }
+
+  C.fillStyle='rgba(8,16,26,.96)'; C.fillRect(ox,oy,cabW,cabH);
+
+  // Ensure seat layout is ready
+  if(_lastBuiltAC !== selAC) computeSeatLayout(ac);
+
+  // Draw enhanced seats from above
+  if(opts.seats) drawSeatsTop(C, ox, oy, scale, dpr);
+
+  // Camera positions
+  camPositions=[];
+  for(let r=0;r<nL;r++) for(let c=0;c<nW;c++)
+    camPositions.push({xM:(c+.5)*(ac.W/nW), yM:(r+.5)*(ac.L/nL)});
+
+  // Heatmap
+  if(opts.heat && W>1 && H>1){
+    const hc=makeHeatmap(d,scale);
+    if(hc&&hc.width>0&&hc.height>0) C.drawImage(hc,ox,oy);
+  }
+
+  // Coverage outlines
+  if(opts.outline){
+    camPositions.forEach((p,i)=>{
+      const cx=ox+p.xM*scale, cy=oy+p.yM*scale;
+      const isSel=i===selCamIdx;
+      if(isFish){
+        C.setLineDash([3*dpr,3*dpr]);
+        C.strokeStyle=isSel?'rgba(255,107,53,.75)':'rgba(255,107,53,.22)';
+        C.lineWidth=(isSel?1.6:.7)*dpr;
+        C.beginPath(); C.arc(cx,cy,covR_geo*scale,0,Math.PI*2); C.stroke();
+        C.setLineDash([]);
+        C.strokeStyle=isSel?'rgba(0,255,157,.9)':'rgba(0,255,157,.28)';
+        C.lineWidth=(isSel?1.8:.85)*dpr;
+        C.beginPath(); C.arc(cx,cy,covR*scale,0,Math.PI*2); C.stroke();
+        if(isSel){ C.fillStyle='rgba(0,255,157,.05)'; C.beginPath(); C.arc(cx,cy,covR*scale,0,Math.PI*2); C.fill(); }
+      } else {
+        const hw=covW/2*scale, hl=covL/2*scale;
+        C.strokeStyle=isSel?'rgba(0,200,255,.9)':'rgba(0,112,255,.28)';
+        C.lineWidth=(isSel?1.6:.7)*dpr;
+        C.strokeRect(cx-hw,cy-hl,hw*2,hl*2);
+        if(isSel){ C.fillStyle='rgba(0,200,255,.04)'; C.fillRect(cx-hw,cy-hl,hw*2,hl*2); }
+      }
+    });
+  }
+
+  // Camera dots
+  camPositions.forEach((p,i)=>{
+    const cx=ox+p.xM*scale, cy=oy+p.yM*scale;
+    const isSel=i===selCamIdx;
+    const r=(isSel?6.5:4.5)*dpr;
+    if(isSel){ C.fillStyle='rgba(0,200,255,.12)'; C.beginPath(); C.arc(cx,cy,r+6*dpr,0,Math.PI*2); C.fill(); }
+    C.fillStyle=isSel?'#00c8ff':'#0070ff';
+    C.beginPath(); C.arc(cx,cy,r,0,Math.PI*2); C.fill();
+    if(nTotal<=50){
+      C.fillStyle='#fff'; C.textAlign='center'; C.textBaseline='middle';
+      C.font=`${Math.max(5,Math.min(8,scale*.25))*dpr}px DM Mono`;
+      C.fillText(i+1,cx,cy);
+    }
+  });
+
+  // Cabin border
+  C.strokeStyle='rgba(0,200,255,.4)'; C.lineWidth=1.5*dpr; C.strokeRect(ox,oy,cabW,cabH);
+
+  // Labels
+  C.fillStyle='rgba(0,200,255,.38)'; C.font=`${8*dpr}px DM Mono`;
+  C.textAlign='center'; C.textBaseline='middle';
+  C.fillText(ac.W+'m', ox+cabW/2, oy-11*dpr);
+  C.save(); C.translate(ox-16*dpr,oy+cabH/2); C.rotate(-Math.PI/2);
+  C.fillText(ac.L+'m',0,0); C.restore();
+
+  // Scale bar
+  const bm=5, bpx=bm*scale, bx=W-36*dpr-bpx, by=H-12*dpr;
+  C.strokeStyle='rgba(0,200,255,.32)'; C.lineWidth=dpr;
+  C.beginPath(); C.moveTo(bx,by); C.lineTo(bx+bpx,by); C.stroke();
+  [bx,bx+bpx].forEach(x=>{ C.beginPath(); C.moveTo(x,by-3*dpr); C.lineTo(x,by+3*dpr); C.stroke(); });
+  C.fillStyle='rgba(0,200,255,.32)'; C.font=`${7*dpr}px DM Mono`;
+  C.textAlign='center'; C.fillText(bm+'m',bx+bpx/2,by+8*dpr);
+}
+
+// ─────────────────────────────────────────────────────────────
+// ENHANCED TOP-VIEW SEATS
+// ─────────────────────────────────────────────────────────────
+function drawSeatsTop(C, ox, oy, scale, dpr){
+  // Draw aisle carpet strips
+  const ac=AC[selAC];
+  const cols=ac.cfg.split('-').map(Number);
+  const sw=0.45, tsw=cols.reduce((a,b)=>a+b,0)*sw, taw=(cols.length-1)*ac.aW;
+  let axM=(ac.W-tsw-taw)/2 + cols[0]*sw;
+  for(let gi=0; gi<cols.length-1; gi++){
+    const ax=axM+ac.aW/2;
+    C.fillStyle='rgba(3,8,18,.7)';
+    C.fillRect(ox+(ax-ac.aW*.45)*scale, oy, ac.aW*.9*scale, ac.L*scale);
+    if(gi<cols.length-2) axM+=cols[gi+1]*sw+ac.aW;
+  }
+
+  _seatData.forEach(({xM,zM,trayDown,hasHuman})=>{
+    const cx=ox+xM*scale, cy=oy+zM*scale;
+    const hw=0.185*scale;  // half width
+    const fd=0.20*scale;   // forward depth (toward front/top)
+    const bd=0.22*scale;   // back depth (toward back/bottom)
+    const bkd=0.07*scale;  // seat back extra depth
+
+    // Seat back (toward +Z in 3D = toward bottom of canvas)
+    C.fillStyle='rgba(12,26,54,.92)';
+    C.fillRect(cx-hw, cy+bd-bkd, hw*2, bkd+1);
+
+    // Seat cushion
+    C.fillStyle=hasHuman?'rgba(32,65,130,.88)':'rgba(20,46,108,.85)';
+    C.fillRect(cx-hw, cy-fd, hw*2, fd+bd);
+
+    // Tray table (only visible when folded down — in front of seat, toward -Z = top of canvas)
+    if(trayDown){
+      C.fillStyle='rgba(155,175,195,.52)';
+      const tw=0.145*scale, td=0.13*scale;
+      C.fillRect(cx-tw, cy-fd-td-1, tw*2, td);
+      // Tray border
+      C.strokeStyle='rgba(180,200,220,.35)'; C.lineWidth=.6*dpr;
+      C.strokeRect(cx-tw, cy-fd-td-1, tw*2, td);
+    }
+
+    // Seat border
+    C.strokeStyle='rgba(30,70,160,.35)'; C.lineWidth=.5*dpr;
+    C.strokeRect(cx-hw, cy-fd, hw*2, fd+bd+bkd);
+
+    // Human head (dot from above)
+    if(hasHuman && opts.dist){
+      const headR=0.085*scale;
+      C.fillStyle=`rgba(${200+Math.floor(Math.random()*40)},${150+Math.floor(Math.random()*40)},${100+Math.floor(Math.random()*40)},.75)`;
+      C.beginPath(); C.arc(cx, cy-fd*.3, Math.max(.6*dpr, headR), 0, Math.PI*2); C.fill();
+    }
+  });
+}
+
+function makeHeatmap(d,scale){
+  const {ac,isFish,covW,covL,covR,nL,nW}=d;
+  const hmW=Math.max(1,Math.ceil(ac.W*scale)), hmH=Math.max(1,Math.ceil(ac.L*scale));
+  const hc=document.createElement('canvas');
+  hc.width=hmW; hc.height=hmH;
+  const hx=hc.getContext('2d');
+  const step=.1, gW=Math.ceil(ac.W/step)+1, gH=Math.ceil(ac.L/step)+1;
+  const cnt=new Uint8Array(gW*gH);
+  for(let r=0;r<nL;r++) for(let c=0;c<nW;c++){
+    const cx=(c+.5)*(ac.W/nW), cy=(r+.5)*(ac.L/nL);
+    if(isFish){
+      const r2=covR*covR;
+      const gx0=Math.max(0,Math.floor((cx-covR)/step)), gx1=Math.min(gW-1,Math.ceil((cx+covR)/step));
+      const gy0=Math.max(0,Math.floor((cy-covR)/step)), gy1=Math.min(gH-1,Math.ceil((cy+covR)/step));
+      for(let gx=gx0;gx<=gx1;gx++) for(let gy=gy0;gy<=gy1;gy++){
+        if((gx*step-cx)**2+(gy*step-cy)**2<=r2) cnt[gy*gW+gx]++;
+      }
+    } else {
+      const hw=covW/2, hl=covL/2;
+      const gx0=Math.max(0,Math.floor((cx-hw)/step)), gx1=Math.min(gW-1,Math.ceil((cx+hw)/step));
+      const gy0=Math.max(0,Math.floor((cy-hl)/step)), gy1=Math.min(gH-1,Math.ceil((cy+hl)/step));
+      for(let gx=gx0;gx<=gx1;gx++) for(let gy=gy0;gy<=gy1;gy++) cnt[gy*gW+gx]++;
+    }
+  }
+  const cell=step*scale;
+  for(let gy=0;gy<gH;gy++) for(let gx=0;gx<gW;gx++){
+    const n=cnt[gy*gW+gx]; if(!n) continue;
+    hx.fillStyle=n===1?'rgba(0,180,255,.22)':n===2?'rgba(0,255,80,.28)':n===3?'rgba(255,200,0,.32)':'rgba(255,60,60,.38)';
+    hx.fillRect(gx*cell,gy*cell,cell+.5,cell+.5);
+  }
+  return hc;
+}
+
+// ─────────────────────────────────────────────────────────────
+// STATS + CALC PANEL
+// ─────────────────────────────────────────────────────────────
+function updateStats(){
+  const d=getC();
+  const {ac,cam,fovParam,isFish,covW,covL,covR,covR_geo,nL,nW,nTotal,areaCam,pctCovered,overlap,D_nadir,theta_u,efficiencyRatio}=d;
+  document.getElementById('fovDisp').textContent=fovParam+'°';
+  document.getElementById('overlapDisp').textContent=Math.round(overlap*100)+'%';
+  document.getElementById('st-cams').textContent=nTotal;
+  document.getElementById('st-grid').textContent=nL+'×'+nW;
+  if(isFish){
+    document.getElementById('st-r').textContent=covR.toFixed(2)+'m';
+    document.getElementById('st-rlbl').textContent='USEFUL R';
+  } else {
+    document.getElementById('st-r').textContent=covW.toFixed(2)+'×'+covL.toFixed(2)+'m';
+    document.getElementById('st-rlbl').textContent='COV W×L';
+  }
+  document.getElementById('st-area').textContent=areaCam.toFixed(1)+'m²';
+  document.getElementById('covBar').style.width=pctCovered+'%';
+  document.getElementById('inf-l').textContent=ac.L+'m';
+  document.getElementById('inf-w').textContent=ac.W+'m';
+  document.getElementById('inf-h').textContent=ac.mH+'m';
+  document.getElementById('inf-s').textContent=ac.seats;
+  buildCalcPanel(d);
+}
+
+function buildCalcPanel(d){
+  const {ac,cam,fovParam,isFish,covW,covL,covR,covR_geo,nL,nW,nTotal,areaCam,areaCabin,pctCovered,overlapArea,overlapPct,D_nadir,theta_u,efficiencyRatio,overlap}=d;
+  const el=document.getElementById('calcInner'); el.innerHTML='';
+  const hd=isFish?Math.min(cam.practHalf,fovParam):cam.practHalf;
+  const tmr=(hd*Math.PI/180).toFixed(3);
+  const stp=(2*covR*(1-overlap)).toFixed(2);
+  const blocks=[
+    {head:'GEOMETRY', rows:isFish?[
+      `Full spec FOV: <span class="hi">${cam.fullFov}°</span>`,
+      `Practical half-angle: <span class="hi">θ = ${hd}°</span>`,
+      `Mount height: <span class="hi">H = ${ac.mH} m</span>`,
+      `Geo radius: <span class="hi">r_geo = ${covR_geo.toFixed(3)} m</span>`,
+    ]:[
+      `H-FOV: <span class="hi">${fovParam}°</span>  V-FOV: <span class="hi">${fovV(fovParam,cam.ar).toFixed(1)}°</span>`,
+      `Mount height: <span class="hi">H = ${ac.mH} m</span>`,
+      `Cov W: <span class="hi">${covW.toFixed(3)} m</span>  L: <span class="hi">${covL.toFixed(3)} m</span>`,
+      `Distortion: <span class="hi3">k₁ = ${cam.k1}</span>`,
+    ]},
+    {head:'USEFUL RADIUS', rows:[
+      `Sensor: <span class="hi">${cam.sensorPx} px</span>`,
+      `D_nadir = px/(2·θ·H) = <span class="hi">${D_nadir.toFixed(0)} px/m</span>`,
+      `D_req = <span class="hw">${D_DETECT} px/m</span> (detection)`,
+      `θ_useful = <span class="hi2">${theta_u.toFixed(1)}°</span>  r_u = <span class="hi2">${covR.toFixed(3)} m</span>`,
+      `Efficiency: <span class="${efficiencyRatio<60?'hi3':'hi2'}">${efficiencyRatio.toFixed(1)}%</span>`,
+    ]},
+    {head:'CAMERA COUNT', rows:[
+      `Step = 2·r_u·(1−${overlap.toFixed(2)}) = <span class="hi">${stp} m</span>`,
+      `Along L: ⌈${ac.L}/${stp}⌉ = <span class="hi3">${nL}</span>`,
+      `Along W: ⌈${ac.W}/${stp}⌉ = <span class="hi3">${nW}</span>`,
+      `Total: ${nL}×${nW} = <span class="hi">${nTotal} cameras</span>`,
+    ]},
+    {head:'COVERAGE', rows:[
+      `Per-cam area: <span class="hi">${areaCam.toFixed(2)} m²</span>`,
+      `Cabin area: <span class="hi">${areaCabin.toFixed(1)} m²</span>`,
+      `Coverage: <span class="hi2">${pctCovered.toFixed(1)}%</span>`,
+      `Overlap: <span class="hi3">${overlapArea.toFixed(1)} m² (${overlapPct.toFixed(1)}%)</span>`,
+    ]},
+  ];
+  blocks.forEach(b=>{
+    const div=document.createElement('div');
+    div.className='cp-col';
+    div.innerHTML=`<div class="cp-head">${b.head}</div>`+b.rows.map(r=>`<div class="cp-row">${r}</div>`).join('');
+    el.appendChild(div);
+  });
+}
+
+// ─────────────────────────────────────────────────────────────
+// CANVAS CLICK
+// ─────────────────────────────────────────────────────────────
+topC.addEventListener('click',e=>{
+  const rect=topC.getBoundingClientRect();
+  const mx=(e.clientX-rect.left)*(topC.width/rect.width);
+  const my=(e.clientY-rect.top)*(topC.height/rect.height);
+  const {scale,ox,oy}=cabinTx();
+  let best=null, bestD=Infinity;
+  camPositions.forEach((p,i)=>{
+    const d=Math.hypot(mx-(ox+p.xM*scale), my-(oy+p.yM*scale));
+    if(d<bestD){ bestD=d; best=i; }
+  });
+  const hitR=26*(devicePixelRatio||1);
+  selCamIdx=(best!==null&&bestD<hitR)?(selCamIdx===best?null:best):null;
+  document.getElementById('selLbl').textContent=selCamIdx!==null?`CAM #${selCamIdx+1}`:'tap cam →';
+  drawAll();
+});
+
+// ─────────────────────────────────────────────────────────────
+// RENDER LOOP
+// ─────────────────────────────────────────────────────────────
+function drawAll(){
+  drawTopView();
+  const sceneKey = selAC+'_'+opts.seats+'_'+opts.dist;
+  if(_lastBuiltAC !== sceneKey) buildCabinScene();
+  renderCamView();
+}
+
+function refresh(){ _cache=null; updateStats(); drawAll(); }
+
+window.addEventListener('resize',()=>resize());
+fovSlider.addEventListener('input',()=>refresh());
+overlapSlider.addEventListener('input',()=>refresh());
+
+// ─────────────────────────────────────────────────────────────
+// INIT
+// ─────────────────────────────────────────────────────────────
+buildDropdowns();
+initSlider();
+initThree();
+
+requestAnimationFrame(()=>{
+  resize();
+  refresh();
+});
+</script>
+</body>
+</html>
